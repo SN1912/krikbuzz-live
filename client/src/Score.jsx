@@ -5,7 +5,7 @@ const kind = (b) => (b.wicket ? 'w' : b.runsBat === 6 ? 'six' : b.runsBat === 4 
 
 const initials = (name) => name.split(' ').map((w) => w[0]).join('');
 
-export function Scoreboard({ match, latest, balls }) {
+export function Scoreboard({ match, latest, balls, online }) {
   if (!match) return <div className="board skeleton" aria-busy="true">Loading score…</div>;
   const s = latest?.score ?? match.score;
   const team = latest?.battingTeam ?? match.battingTeam;
@@ -16,7 +16,7 @@ export function Scoreboard({ match, latest, balls }) {
     : [];
   return (
     <div className="board">
-      <p className="teams"><span className="live-dot">Live</span>{match.title} · {match.format}</p>
+      <p className="teams"><span className={online ? 'live-dot' : 'live-dot paused'}>{online ? 'Live' : 'Saved'}</span>{match.title} · {match.format}</p>
       <div className="headline">
         <span className="crest" aria-hidden="true">{initials(team)}</span>
         <p className="score">

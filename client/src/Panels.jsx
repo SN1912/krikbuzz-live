@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { VoiceButton, speak } from './Extras.jsx';
 
 /** Shared busy/error handling for every action that calls the server. */
 function useAction(expired) {
@@ -112,8 +113,9 @@ export function Ask({ session, login, expired }) {
   const [q, setQ] = useState('');
   const [log, setLog] = useState([]);
   const { busy, error, run } = useAction(expired);
-  const ask = (question) => run(async () => {
+  const ask = (question, aloud = false) => run(async () => {
     const { answer } = await api('/matches/demo/ask', { token: session.token, body: { question } });
+    if (aloud) speak(answer); // spoken questions get spoken answers
     setLog((l) => [{ question, answer }, ...l].slice(0, 10));
     setQ('');
   });
@@ -124,6 +126,7 @@ export function Ask({ session, login, expired }) {
       <form className="send" onSubmit={(e) => { e.preventDefault(); if (q.trim()) ask(q.trim()); }}>
         <label className="sr-only" htmlFor="q">Your question</label>
         <input id="q" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder="Ask the match" />
+        <VoiceButton disabled={busy} onQuestion={(heard) => ask(heard, true)} />
         <button disabled={busy}>{busy ? 'Checking…' : 'Ask'}</button>
       </form>
       <div className="samples">{SAMPLES.map((s) => <button key={s} className="ghost" disabled={busy} onClick={() => ask(s)}>{s}</button>)}</div>

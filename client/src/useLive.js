@@ -48,11 +48,15 @@ export function useLive() {
           api(`/matches/demo/balls?since=${Math.max(0, match.seq - KEEP)}`),
           api('/matches/demo/leaderboard'),
           api('/matches/demo/summaries'),
-        ]);
+        ].map((p) => (navigator.onLine ? p : p.catch(() => ({ balls: [], leaderboard: [], summaries: [] })))));
         if (stopped) return;
         lastSeq.current = balls.at(-1)?.seq ?? match.seq;
         patch(() => ({ match, balls: balls.reverse(), board: leaderboard, summary: summaries[0] ?? null, error: null }));
-        connect();
+        if (navigator.onLine) connect();
+        else {
+          patch(() => ({ status: 'offline' }));
+          addEventListener('online', load, { once: true });
+        }
       } catch (e) {
         if (stopped) return;
         patch(() => ({ status: 'error', error: e.message }));
@@ -60,9 +64,15 @@ export function useLive() {
       }
     }
     load();
+    // Keep the offline copy of the score and scorecard fresh (the service worker stores the replies).
+    const keep = setInterval(() => {
+      if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
+      api('/matches/demo').catch(() => {});
+      api('/matches/demo/scorecard').catch(() => {});
+    }, 10000);
     const offline = () => ws?.close();
     addEventListener('offline', offline);
-    return () => { stopped = true; clearTimeout(retry); ws?.close(); removeEventListener('offline', offline); };
+    return () => { stopped = true; clearInterval(keep); clearTimeout(retry); ws?.close(); removeEventListener('offline', offline); };
   }, []);
 
   return state;

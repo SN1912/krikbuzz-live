@@ -4,6 +4,11 @@ A real-time cricket match centre. A built-in simulator plays an endless T20 matc
 
 **Live demo:** https://krikbuzz-live-production-4dc858bd.up.railway.app
 
+## Bonus features
+- **Offline scorecard (PWA):** installable; the app and the last saved scorecard open without a network (Card tab).
+- **Wicket push notifications:** log in, then "Get wicket alerts" on the Live tab. At most one every 2 minutes.
+- **Voice "Ask the match":** the mic button on the Ask tab (browsers with speech recognition, such as Chrome). The answer is read aloud.
+
 ## Run locally
 Needs Node 20+ and PostgreSQL.
 
@@ -43,6 +48,8 @@ Set `TEST_DATABASE_URL` to use another test database. The tests empty that datab
 | `GET /api/matches`, `/api/matches/:id/balls?since=` | open |
 | `GET /api/matches/:id/leaderboard`, `/chat`, `/summaries` | open |
 | `POST /api/matches/:id/predictions`, `/chat`, `/ask` | logged in |
+| `GET /api/matches/:id/scorecard`, `/api/push/key` | open |
+| `POST /api/push/subscribe`, `/unsubscribe` | logged in |
 | `POST /api/matches/:id/simulate` `{count: 1-36}` | admin |
 | `WS /ws?matchId=demo&since=<seq>` | open |
 
@@ -65,6 +72,6 @@ Errors: 400 bad input, 401 not logged in, 403 not admin, 409 locked or duplicate
 ## Known limits
 - Single instance (no Redis scale-out yet). Rate limits are held in memory.
 - The word list covers common English and Hindi abuse; other cases depend on the AI check, which is skipped if the provider is unavailable.
-- Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget.
+- Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget; a few balls share one request, so a line can arrive a few seconds after the ball.
 
 Built with help from Claude (Anthropic).

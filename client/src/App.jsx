@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useLive, nextOver } from './useLive.js';
 import { Scoreboard, Feed } from './Score.jsx';
 import { Predict, Leaders, Chat, Ask, Auth } from './Panels.jsx';
+import { Scorecard, WicketAlerts } from './Extras.jsx';
 
-const TABS = ['Live', 'Predict', 'Leaders', 'Chat', 'Ask'];
+const TABS = ['Live', 'Card', 'Predict', 'Leaders', 'Chat', 'Ask'];
 
 function ThemeButton() {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'dark');
@@ -65,11 +66,12 @@ export default function App() {
           {live.status === 'loading' && 'Loading the match…'}
           {live.status === 'reconnecting' && 'Connection lost. Reconnecting; no ball will be missed.'}
           {live.status === 'error' && `${live.error} Retrying…`}
+          {live.status === 'offline' && 'You are offline. Showing the last saved score; see the Card tab.'}
         </p>
       )}
 
       <main id="main">
-        <Scoreboard match={live.match} latest={latest} balls={live.balls} />
+        <Scoreboard match={live.match} latest={latest} balls={live.balls} online={live.status === 'live'} />
         <div className="tabs" role="tablist" aria-label="Match sections" onKeyDown={onKey} style={{ '--i': TABS.indexOf(tab) }}>
           <span className="indicator" aria-hidden="true" />
           {TABS.map((t) => (
@@ -79,7 +81,8 @@ export default function App() {
         </div>
         <section id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <div key={tab} className="enter">
-            {tab === 'Live' && <Feed balls={live.balls} summary={live.summary} loading={live.status === 'loading'} />}
+            {tab === 'Live' && <><WicketAlerts {...gate} /><Feed balls={live.balls} summary={live.summary} loading={live.status === 'loading'} /></>}
+            {tab === 'Card' && <Scorecard online={live.status === 'live'} />}
             {tab === 'Predict' && <Predict {...gate} over={nextOver(live.match, latest)} board={live.board} />}
             {tab === 'Leaders' && <Leaders board={live.board} me={session?.user.id} />}
             {tab === 'Chat' && <Chat {...gate} messages={live.chat} />}

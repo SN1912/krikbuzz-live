@@ -2,6 +2,8 @@
 
 A real-time cricket match centre. A built-in simulator plays an endless T20 match (`demo`), and every ball reaches all connected fans over WebSocket.
 
+**Live demo:** https://krikbuzz-live-production-4dc858bd.up.railway.app
+
 ## Run locally
 Needs Node 20+ and PostgreSQL.
 

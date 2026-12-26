@@ -32,6 +32,34 @@ Needs Node 20+ and PostgreSQL.
 
 On Windows PowerShell, `cp` works the same way. Tables are created automatically.
 
+## Test logins
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@krikbuzz.demo` | `FanDemo@2026` |
+
+You can also sign up as a new fan. The admin password is not published in this public repository; it is available to reviewers on request.
+
+## Feature status
+| Item | Status |
+|---|---|
+| M1 auth and roles, M2 live feed, M3 realtime, M4 predictions | Done, covered by automated tests |
+| M5 fan chat with rate limit and moderation | Done; word list is tested, AI check depends on the provider |
+| M6 AI commentary and "Ask the match" | Done, with template and rule fallbacks when the AI is slow or unavailable |
+| M7 product quality | Responsive layout, loading, empty and error states, keyboard tabs, screen reader announcements |
+| G1 Redis scale-out | Built and tested with two instances locally |
+| G2 innings summary | Done |
+| Bonus: offline PWA scorecard | Tested in a headless browser |
+| Bonus: wicket push, voice Ask | Implemented; not yet verified on a physical device |
+
+## AI usage log
+| Date | Tool | Used for |
+|---|---|---|
+| 26 Dec 2026 | Claude (Anthropic) | Analysed the brief and wrote the application code, tests and documentation |
+| 26 Dec 2026 | Me | Chose features and design changes, set up GitHub, Neon and Railway, deployed, and ran the live load tests |
+| At runtime | Gemini (Groq supported) | Commentary, moderation, question classification and summaries |
+
+Architecture, data model and trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Test
 
     npm test                                        # unit + API/WebSocket tests (needs a krikbuzz_test database)
@@ -93,5 +121,4 @@ Set `REDIS_URL` and start two or more instances against the same database. Balls
 - The word list covers common English and Hindi abuse; other cases depend on the AI check, which is skipped if the provider is unavailable.
 - Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget; a few balls share one request, so a line can arrive a few seconds after the ball.
 
-Built with help from Claude (Anthropic).
 

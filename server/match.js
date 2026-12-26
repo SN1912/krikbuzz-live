@@ -2,7 +2,7 @@
 import { MATCH_ID, TEAMS, applyDelivery, newMatch, nextOver, randomDelivery, scorePrediction, bowlerFor, oversText, runRate } from './engine.js';
 import { templateLine } from './commentary.js';
 
-export async function createMatch({ db, cfg, hub, commentator, summarise, push }) {
+export async function createMatch({ db, cfg, hub, commentator, summarise, push, cluster = null }) {
   let state = newMatch();
   let seq = 0;
   let timer = null;
@@ -19,6 +19,9 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
     if (rows[0]) ({ seq, state } = rows[0]);
   }
   await load();
+  // Followers keep their copy of the match current from the leader's messages or the database.
+  const adopt = (sync) => { if (sync.seq > seq) ({ seq, state } = sync); };
+  let leading = !cluster;
 
   async function leaderboard() {
     const { rows } = await db.query(
@@ -46,7 +49,8 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
   }
 
   async function comment(ball) {
-    const text = await commentator(ball, hub.count(MATCH_ID));
+    const viewers = hub.count(MATCH_ID) || (cluster && (await cluster.watched()) ? 1 : 0);
+    const text = await commentator(ball, viewers);
     await db.query('UPDATE balls SET commentary=$3 WHERE match_id=$1 AND seq=$2', [MATCH_ID, ball.seq, text]);
     hub.broadcast(MATCH_ID, { type: 'commentary', seq: ball.seq, commentary: text });
   }
@@ -63,7 +67,7 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
     );
     state = next.state;
     seq = ball.seq;
-    hub.broadcast(MATCH_ID, { type: 'ball', ...ball, commentary: null });
+    hub.broadcast(MATCH_ID, { type: 'ball', ...ball, commentary: null }, { seq, state });
     later(comment(ball));
     if (ball.overEnd) later(scoreOver(ball));
     if (ball.wicket) later(push.wicket(ball));
@@ -74,7 +78,14 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
 
   // Ticks and admin simulate calls share one queue so two balls are never built from the same state.
   const step = (delivery) => {
-    const run = queue.then(() => bowl(delivery));
+    const run = queue.then(async () => {
+      if (!leading) await load();
+      try { return await bowl(delivery); } catch (e) {
+        if (e.code !== '23505') throw e; // another instance bowled this seq first
+        await load();
+        return bowl(delivery);
+      }
+    });
     queue = run.catch(() => {});
     return run;
   };
@@ -82,7 +93,12 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
   function schedule() {
     if (stopped || !cfg.autoSimulate) return;
     timer = setTimeout(async () => {
-      try { await step(); } catch (e) {
+      try {
+        const lead = !cluster || (await cluster.lead(cfg.ballIntervalMs * 3));
+        if (lead && !leading) await load();
+        leading = lead;
+        if (lead) await step();
+      } catch (e) {
         console.error('tick failed', e.message);
         await load().catch(() => {});
       }
@@ -120,7 +136,7 @@ export async function createMatch({ db, cfg, hub, commentator, summarise, push }
   }
 
   return {
-    id: MATCH_ID, balls, cycleBalls, snapshot, leaderboard, step,
+    id: MATCH_ID, adopt, sync: async () => { if (!leading) await load(); }, balls, cycleBalls, snapshot, leaderboard, step,
     nextOver: () => nextOver(state),
     start: schedule,
     async stop() {

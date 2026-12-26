@@ -3,7 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 
 const MAX_BUFFERED = 8 * 1024 * 1024;
 
-export function createHub() {
+export function createHub(cluster = null) {
   const rooms = new Map();
   let wss;
 
@@ -14,13 +14,26 @@ export function createHub() {
     ws.send(data);
   };
 
-  function broadcast(matchId, message) {
+  /** Sends to the sockets connected to THIS instance. */
+  function deliver(matchId, message) {
     const data = JSON.stringify(message); // serialise once for everyone
     for (const c of rooms.get(matchId) || []) {
-      if (c.pending) c.pending.push([message, data]);
-      else sendRaw(c.ws, data);
+      if (c.pending) { c.pending.push([message, data]); continue; }
+      if (message.type === 'ball') {
+        if (message.seq <= c.last) continue; // already sent during replay
+        c.last = message.seq;
+      }
+      sendRaw(c.ws, data);
     }
   }
+
+  // With Redis, every message takes the same path to every instance, including this one.
+  function broadcast(matchId, message, sync) {
+    if (!cluster) return deliver(matchId, message);
+    cluster.publish({ matchId, message, sync }).catch(() => deliver(matchId, message));
+  }
+
+  if (cluster) setInterval(() => { if ([...rooms.values()].some((r) => r.size)) cluster.markWatched(); }, 5000).unref();
 
   function attach(server, { hasMatch, replay }) {
     wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 });
@@ -32,7 +45,7 @@ export function createHub() {
       const since = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
 
       // Join the room BEFORE reading history, holding live messages, so no ball can fall in between.
-      const client = { ws, pending: since === null ? null : [] };
+      const client = { ws, pending: since === null ? null : [], last: since ?? 0 };
       if (!rooms.has(matchId)) rooms.set(matchId, new Set());
       rooms.get(matchId).add(client);
       ws.alive = true;
@@ -50,6 +63,7 @@ export function createHub() {
         for (const [msg, data] of client.pending) {
           if (msg.type !== 'ball' || msg.seq > lastSent) sendRaw(ws, data);
         }
+        client.last = lastSent;
         client.pending = null;
       } catch (e) {
         console.error('replay failed', e.message);
@@ -68,7 +82,7 @@ export function createHub() {
   }
 
   return {
-    attach, broadcast,
+    attach, broadcast, deliver,
     count: (id) => rooms.get(id)?.size || 0,
     close: () => { for (const ws of wss?.clients || []) ws.terminate(); wss?.close(); },
   };

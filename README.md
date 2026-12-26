@@ -40,6 +40,9 @@ Set `TEST_DATABASE_URL` to use another test database. The tests empty that datab
 | `server/app.js` | REST API, auth, roles |
 | `client/src` | React mobile-first UI |
 
+## Scaling out (Redis)
+Set `REDIS_URL` and start two or more instances against the same database. Balls, chat and leaderboard updates travel over Redis pub/sub, one instance holds a short lease and runs the simulator, and rate limits are shared. If the leader stops, another takes over. `test/cluster.test.js` runs two instances together.
+
 ## API
 | Route | Access |
 |---|---|
@@ -67,10 +70,10 @@ Errors: 400 bad input, 401 not logged in, 403 not admin, 409 locked or duplicate
 
 **How is the AI stopped from inventing stats?** For questions, the model only picks a category from a fixed list; the server calculates the numbers from stored balls and writes the sentence, or refuses. For commentary and summaries, a line containing a number that is not in the input is thrown away and a template is used.
 
-**What breaks first at 100,000 fans?** This runs as one instance, so WebSocket fan-out (CPU, memory and bandwidth) goes first, and chat makes it much worse because messages multiply with users. Next are reconnect storms replaying from the database. Fixes: several hub instances behind Redis pub/sub with a single simulator, a cache of recent balls in memory, chat batching and sampling, and a queue for AI work.
+**What breaks first at 100,000 fans?** With one instance, WebSocket fan-out (CPU, memory and bandwidth) goes first, and chat makes it much worse because messages multiply with users. Next are reconnect storms replaying from the database. Fixes: several instances with the built-in Redis layer, a cache of recent balls in memory, chat batching and sampling, and a queue for AI work.
 
 ## Known limits
-- Single instance (no Redis scale-out yet). Rate limits are held in memory.
+- Without `REDIS_URL` it runs as a single instance and rate limits are held in memory.
 - The word list covers common English and Hindi abuse; other cases depend on the AI check, which is skipped if the provider is unavailable.
 - Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget; a few balls share one request, so a line can arrive a few seconds after the ball.
 

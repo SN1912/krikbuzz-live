@@ -13,6 +13,7 @@ export function loadConfig(overrides = {}) {
     ballIntervalMs: Math.min(num(process.env.BALL_INTERVAL_MS, 2000), 2900),
     ballRetention: num(process.env.BALL_RETENTION, 20000),
     autoSimulate: true,
+    redisUrl: process.env.REDIS_URL || '',
     groqKey: process.env.GROQ_API_KEY || '',
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
     geminiKey: process.env.GEMINI_API_KEY || '',

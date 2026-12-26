@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createDb } from './db.js';
 import { createHub } from './hub.js';
+import { createCluster } from './cluster.js';
 import { createLlm } from './llm.js';
 import { createCommentator } from './commentary.js';
 import { createSummariser } from './summary.js';
@@ -22,12 +23,17 @@ const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 export async function createApp(cfg) {
   const db = await createDb(cfg.databaseUrl);
-  const hub = createHub();
+  const cluster = createCluster(cfg.redisUrl);
+  const hub = createHub(cluster);
   const llm = createLlm(cfg);
   let match;
   const summarise = createSummariser({ db, hub, llm, getBalls: () => match.cycleBalls() });
   const push = await createPush(db, cfg.adminEmail ? `mailto:${cfg.adminEmail}` : undefined);
-  match = await createMatch({ db, cfg, hub, commentator: createCommentator(cfg, llm), summarise, push });
+  match = await createMatch({ db, cfg, hub, commentator: createCommentator(cfg, llm), summarise, push, cluster });
+  await cluster?.subscribe(({ matchId, message, sync }) => {
+    if (sync) match.adopt(sync);
+    hub.deliver(matchId, message);
+  });
 
   if (cfg.adminEmail && cfg.adminPassword) {
     await db.query(
@@ -62,9 +68,10 @@ export async function createApp(cfg) {
   const requireMatch = (req, res, next) => (req.params.id === match.id ? next() : next(fail(404, 'Match not found')));
 
   let cardCache = null;
-  const loginLimit = createLimiter(20, 60000);
-  const chatLimit = createLimiter(5, 10000);
-  const askLimit = createLimiter(10, 60000);
+  const limiter = (name, max, ms) => (cluster ? cluster.limiter(name, max, ms) : createLimiter(max, ms));
+  const loginLimit = limiter('login', 20, 60000);
+  const chatLimit = limiter('chat', 5, 10000);
+  const askLimit = limiter('ask', 10, 60000);
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
@@ -84,7 +91,7 @@ export async function createApp(cfg) {
   app.post('/api/auth/login', wrap(async (req, res) => {
     const { email, password } = req.body || {};
     if (typeof email !== 'string' || typeof password !== 'string') throw fail(400, 'Email and password are required');
-    if (!loginLimit(`${req.ip}:${email.toLowerCase()}`)) throw fail(429, 'Too many attempts, try again in a minute');
+    if (!(await loginLimit(`${req.ip}:${email.toLowerCase()}`))) throw fail(429, 'Too many attempts, try again in a minute');
     const { rows } = await db.query('SELECT * FROM users WHERE email=$1', [email.toLowerCase()]);
     if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) throw fail(401, 'Wrong email or password');
     res.json(sign(rows[0]));
@@ -103,6 +110,7 @@ export async function createApp(cfg) {
     const { innings, over, bucket } = req.body || {};
     if (![1, 2].includes(innings) || !Number.isInteger(over) || over < 1 || over > 20) throw fail(400, 'innings must be 1 or 2 and over 1 to 20');
     if (!['0-5', '6-10', '11+'].includes(bucket)) throw fail(400, 'bucket must be 0-5, 6-10 or 11+');
+    await match.sync();
     const open = match.nextOver(); // checked against live server state: this is the lock
     if (innings !== open.innings || over !== open.over) {
       throw fail(409, `Predictions are open only for innings ${open.innings}, over ${open.over}`);
@@ -138,7 +146,7 @@ export async function createApp(cfg) {
   app.post('/api/matches/:id/chat', requireMatch, requireAuth, wrap(async (req, res) => {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     if (!text || text.length > 300) throw fail(400, 'Message must be 1 to 300 characters');
-    if (!chatLimit(req.user.id)) throw fail(429, 'Slow down: 5 messages per 10 seconds');
+    if (!(await chatLimit(req.user.id))) throw fail(429, 'Slow down: 5 messages per 10 seconds');
     if (await isAbusive(text, llm)) throw fail(422, 'Message blocked by moderation');
     const { rows } = await db.query(
       'INSERT INTO chat_messages (match_id,user_id,text) VALUES ($1,$2,$3) RETURNING id, created_at AS "createdAt"',
@@ -152,7 +160,7 @@ export async function createApp(cfg) {
   app.post('/api/matches/:id/ask', requireMatch, requireAuth, wrap(async (req, res) => {
     const q = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
     if (!q || q.length > 200) throw fail(400, 'Question must be 1 to 200 characters');
-    if (!askLimit(req.user.id)) throw fail(429, 'Too many questions, try again shortly');
+    if (!(await askLimit(req.user.id))) throw fail(429, 'Too many questions, try again shortly');
     const intent = await classify(q, llm);
     res.json({ answer: answer(intent, await match.cycleBalls()) });
   }));
@@ -212,6 +220,7 @@ export async function createApp(cfg) {
       await match.stop();
       hub.close();
       await new Promise((ok) => server.close(ok));
+      await cluster?.close();
       await db.end();
     },
   };

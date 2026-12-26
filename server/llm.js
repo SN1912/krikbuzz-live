@@ -6,7 +6,7 @@ export function createLlm(cfg, fetchImpl = fetch) {
   if (cfg.geminiKey) providers.push({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: cfg.geminiKey, model: cfg.geminiModel });
   for (const p of providers) p.pausedUntil = 0;
 
-  async function complete(system, user, { timeoutMs = 4000, maxTokens = 600 } = {}) {
+  async function complete(system, user, { timeoutMs = 7000, maxTokens = 600 } = {}) {
     for (const p of providers) {
       if (Date.now() < p.pausedUntil) continue;
       try {
@@ -15,7 +15,7 @@ export function createLlm(cfg, fetchImpl = fetch) {
           headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` },
           body: JSON.stringify({
             model: p.model, temperature: 0.4, max_tokens: maxTokens,
-            ...(/gpt-oss|gemini-3/.test(p.model) ? { reasoning_effort: 'low' } : {}),
+            ...(p.model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
             messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
           }),
           signal: AbortSignal.timeout(timeoutMs),
@@ -26,7 +26,11 @@ export function createLlm(cfg, fetchImpl = fetch) {
           continue;
         }
         const text = (await res.json()).choices?.[0]?.message?.content?.trim();
-        if (text) return text;
+        if (text) {
+          if (!p.confirmed) console.log('llm', p.model, 'ok'); // one line per start, so logs show AI is working
+          p.confirmed = true;
+          return text;
+        }
       } catch (e) {
         console.warn('llm', p.model, e.name);
       }

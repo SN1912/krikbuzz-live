@@ -36,6 +36,7 @@ export function createCommentator(cfg, llm) {
     const text = await llm.complete(
       'You are a cricket commentator. Write exactly one short, lively sentence about this delivery. Use only the facts in the JSON. Never add statistics, history, or numbers that are not there.',
       JSON.stringify(facts),
+      { timeoutMs: 10000 }, // runs in the background, so a slow reply never delays the score
     );
     const clean = text?.replace(/^["']|["']$/g, '');
     return isGrounded(clean, facts) ? clean : fallback;

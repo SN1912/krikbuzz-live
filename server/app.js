@@ -13,6 +13,8 @@ import { createMatch } from './match.js';
 import { createLimiter } from './limits.js';
 import { isAbusive } from './moderation.js';
 import { classify, answer } from './ask.js';
+import { scorecard } from './scorecard.js';
+import { createPush, isPushEndpoint } from './push.js';
 
 const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role });
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -24,7 +26,8 @@ export async function createApp(cfg) {
   const llm = createLlm(cfg);
   let match;
   const summarise = createSummariser({ db, hub, llm, getBalls: () => match.cycleBalls() });
-  match = await createMatch({ db, cfg, hub, commentator: createCommentator(cfg, llm), summarise });
+  const push = await createPush(db, cfg.adminEmail ? `mailto:${cfg.adminEmail}` : undefined);
+  match = await createMatch({ db, cfg, hub, commentator: createCommentator(cfg, llm), summarise, push });
 
   if (cfg.adminEmail && cfg.adminPassword) {
     await db.query(
@@ -58,6 +61,7 @@ export async function createApp(cfg) {
   const requireAdmin = (req, res, next) => (req.user.role === 'admin' ? next() : next(fail(403, 'Admin only')));
   const requireMatch = (req, res, next) => (req.params.id === match.id ? next() : next(fail(404, 'Match not found')));
 
+  let cardCache = null;
   const loginLimit = createLimiter(20, 60000);
   const chatLimit = createLimiter(5, 10000);
   const askLimit = createLimiter(10, 60000);
@@ -157,6 +161,28 @@ export async function createApp(cfg) {
     const { rows } = await db.query(
       'SELECT cycle, innings, summary, highlights FROM summaries WHERE match_id=$1 ORDER BY cycle DESC, innings DESC LIMIT 2', [match.id]);
     res.json({ summaries: rows });
+  }));
+
+  app.get('/api/matches/:id/scorecard', requireMatch, wrap(async (req, res) => {
+    const { seq } = match.snapshot();
+    // Every fan asks for the same table, so build it once per ball.
+    if (cardCache?.seq !== seq) cardCache = { seq, data: match.cycleBalls().then(scorecard) };
+    const innings = await cardCache.data.catch((e) => { cardCache = null; throw e; });
+    res.json({ savedAt: new Date().toISOString(), innings });
+  }));
+
+  app.get('/api/push/key', (req, res) => res.json({ publicKey: push.publicKey }));
+  app.post('/api/push/subscribe', requireAuth, wrap(async (req, res) => {
+    const sub = req.body?.subscription;
+    if (!isPushEndpoint(sub?.endpoint) || typeof sub.keys?.p256dh !== 'string' || typeof sub.keys?.auth !== 'string') {
+      throw fail(400, 'Invalid subscription');
+    }
+    await push.subscribe(req.user.id, sub);
+    res.status(201).json({ ok: true });
+  }));
+  app.post('/api/push/unsubscribe', requireAuth, wrap(async (req, res) => {
+    await push.unsubscribe(req.user.id, String(req.body?.endpoint || ''));
+    res.json({ ok: true });
   }));
 
   app.post('/api/matches/:id/simulate', requireMatch, requireAuth, requireAdmin, wrap(async (req, res) => {

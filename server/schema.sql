@@ -51,3 +51,12 @@ CREATE TABLE IF NOT EXISTS summaries (
   highlights JSONB NOT NULL,
   PRIMARY KEY (match_id, cycle, innings)
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id),
+  data JSONB NOT NULL
+);

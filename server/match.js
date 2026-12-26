@@ -2,7 +2,7 @@
 import { MATCH_ID, TEAMS, applyDelivery, newMatch, nextOver, randomDelivery, scorePrediction, bowlerFor, oversText, runRate } from './engine.js';
 import { templateLine } from './commentary.js';
 
-export async function createMatch({ db, cfg, hub, commentator, summarise }) {
+export async function createMatch({ db, cfg, hub, commentator, summarise, push }) {
   let state = newMatch();
   let seq = 0;
   let timer = null;
@@ -66,6 +66,7 @@ export async function createMatch({ db, cfg, hub, commentator, summarise }) {
     hub.broadcast(MATCH_ID, { type: 'ball', ...ball, commentary: null });
     later(comment(ball));
     if (ball.overEnd) later(scoreOver(ball));
+    if (ball.wicket) later(push.wicket(ball));
     if (ball.inningsEnd) later(summarise(ball));
     if (seq % 500 === 0) later(db.query('DELETE FROM balls WHERE match_id=$1 AND seq <= $2', [MATCH_ID, seq - cfg.ballRetention]));
     return ball;

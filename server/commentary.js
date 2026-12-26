@@ -27,18 +27,53 @@ export function isGrounded(line, facts) {
   return !/\b(hundred|century|fifty|half[- ]century|hat[- ]?trick|record|career|season|twice|thrice|consecutive|another|again)\b/i.test(line);
 }
 
+const BATCH_WAIT_MS = 6000;
+const BATCH_SIZE = 4;
+
+const parseList = (text) => {
+  try {
+    const list = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+};
+
+/**
+ * Every watched ball gets its own AI line. A few balls share one request, which keeps the
+ * number of calls inside free-tier limits. Anything missing or ungrounded uses the template.
+ */
 export function createCommentator(cfg, llm) {
   const budget = createLimiter(cfg.commentaryPerMinute, 60000);
-  return async function line(ball, viewers) {
+  let batch = [];
+  let timer = null;
+
+  async function flush() {
+    clearTimeout(timer);
+    timer = null;
+    const jobs = batch;
+    batch = [];
+    if (!jobs.length) return;
+    let lines = [];
+    if (budget('commentary')) {
+      const text = await llm.complete(
+        'You are a cricket commentator. The input is a JSON array of deliveries. Reply with only a JSON array of strings: one short, lively sentence for each delivery, in the same order. Use only the facts of that delivery. Never add statistics, history, or numbers that are not there.',
+        JSON.stringify(jobs.map((j) => j.facts)),
+        { timeoutMs: 10000, maxTokens: 900 },
+      );
+      if (text) lines = parseList(text);
+    }
+    jobs.forEach((j, i) => {
+      const line = typeof lines[i] === 'string' ? lines[i].trim() : '';
+      j.done(isGrounded(line, j.facts) ? line : j.fallback);
+    });
+  }
+
+  return function line(ball, viewers) {
     const fallback = templateLine(ball);
-    if (!llm.enabled || !viewers || !budget('commentary')) return fallback;
-    const facts = ballFacts(ball);
-    const text = await llm.complete(
-      'You are a cricket commentator. Write exactly one short, lively sentence about this delivery. Use only the facts in the JSON. Never add statistics, history, or numbers that are not there.',
-      JSON.stringify(facts),
-      { timeoutMs: 10000 }, // runs in the background, so a slow reply never delays the score
-    );
-    const clean = text?.replace(/^["']|["']$/g, '');
-    return isGrounded(clean, facts) ? clean : fallback;
+    if (!llm.enabled || !viewers) return Promise.resolve(fallback);
+    return new Promise((done) => {
+      batch.push({ facts: ballFacts(ball), fallback, done });
+      if (batch.length >= BATCH_SIZE) flush();
+      else timer ??= setTimeout(flush, BATCH_WAIT_MS);
+    });
   };
 }

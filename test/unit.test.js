@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyDelivery, newMatch, nextOver, scorePrediction, randomDelivery } from '../server/engine.js';
 import { isAbusiveLocal } from '../server/moderation.js';
 import { createLimiter } from '../server/limits.js';
-import { isGrounded } from '../server/commentary.js';
+import { isGrounded, createCommentator, templateLine } from '../server/commentary.js';
 import { classify, answer, REFUSAL } from '../server/ask.js';
 
 const d = (runsBat = 0, extra = {}) => ({ runsBat, extras: 0, extraType: null, wicket: false, ...extra });
@@ -80,4 +80,14 @@ test('ask: answers from data and refuses the rest', async () => {
 test('ask: a model reply outside the allowed list cannot become an answer', async () => {
   const llm = { enabled: true, complete: async () => 'He scored 999 runs' };
   assert.equal(answer(await classify('Tell me something', llm), play([d(1)]).balls), REFUSAL);
+});
+
+test('batched commentary: every ball gets a line, invented numbers are replaced', async () => {
+  const llm = { enabled: true, complete: async () => '["A crisp shot.", "That is his 100!", "Nicely done.", "Good ball."]' };
+  const line = createCommentator({ commentaryPerMinute: 5 }, llm);
+  const { balls } = play([d(4), d(1), d(2), d(0)]);
+  const lines = await Promise.all(balls.map((b) => line(b, 1)));
+  assert.equal(lines[0], 'A crisp shot.');
+  assert.equal(lines[1], templateLine(balls[1]));
+  assert.equal(lines[3], 'Good ball.');
 });

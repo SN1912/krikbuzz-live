@@ -17,7 +17,7 @@ export function loadConfig(overrides = {}) {
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
     geminiKey: process.env.GEMINI_API_KEY || '',
     geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-    commentaryPerMinute: num(process.env.LLM_COMMENTARY_PER_MIN, 15),
+    commentaryPerMinute: num(process.env.LLM_COMMENTARY_PER_MIN, 12),
     ...overrides,
   };
   if (!cfg.jwtSecret) throw new Error('JWT_SECRET must be set in production');

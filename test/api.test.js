@@ -87,3 +87,16 @@ test('websocket replays missed balls in order, then live ones, without gaps', as
   assert.ok(seqs.every((s, i) => s === 4 + i), seqs.join());
   assert.equal(seqs.at(-1), app.match.snapshot().seq);
 });
+
+test('scorecard adds up to the live score', async () => {
+  const { innings } = (await call('/api/matches/demo/scorecard')).body;
+  const current = innings.at(-1);
+  assert.equal(current.batters.reduce((a, b) => a + b.runs, 0) + current.extras, current.runs);
+});
+
+test('push accepts only real push services', async () => {
+  const subscribe = (endpoint) => call('/api/push/subscribe', { token: fan, body: { subscription: { endpoint, keys: { p256dh: 'a', auth: 'b' } } } });
+  assert.equal((await subscribe('https://169.254.169.254/latest')).status, 400);
+  assert.equal((await subscribe('https://fcm.googleapis.com/fcm/send/abc')).status, 201);
+  assert.ok((await call('/api/push/key')).body.publicKey);
+});

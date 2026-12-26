@@ -49,19 +49,22 @@ export default function App() {
       )}
 
       <main id="main">
-        <Scoreboard match={live.match} latest={latest} />
-        <div className="tabs" role="tablist" aria-label="Match sections" onKeyDown={onKey}>
+        <Scoreboard match={live.match} latest={latest} balls={live.balls} />
+        <div className="tabs" role="tablist" aria-label="Match sections" onKeyDown={onKey} style={{ '--i': TABS.indexOf(tab) }}>
+          <span className="indicator" aria-hidden="true" />
           {TABS.map((t) => (
             <button key={t} id={`tab-${t}`} role="tab" aria-selected={tab === t} aria-controls="panel"
               tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>{t}</button>
           ))}
         </div>
         <section id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {tab === 'Live' && <Feed balls={live.balls} summary={live.summary} loading={live.status === 'loading'} />}
-          {tab === 'Predict' && <Predict {...gate} over={nextOver(live.match, latest)} board={live.board} />}
-          {tab === 'Leaders' && <Leaders board={live.board} me={session?.user.id} />}
-          {tab === 'Chat' && <Chat {...gate} messages={live.chat} />}
-          {tab === 'Ask' && <Ask {...gate} />}
+          <div key={tab} className="enter">
+            {tab === 'Live' && <Feed balls={live.balls} summary={live.summary} loading={live.status === 'loading'} />}
+            {tab === 'Predict' && <Predict {...gate} over={nextOver(live.match, latest)} board={live.board} />}
+            {tab === 'Leaders' && <Leaders board={live.board} me={session?.user.id} />}
+            {tab === 'Chat' && <Chat {...gate} messages={live.chat} />}
+            {tab === 'Ask' && <Ask {...gate} />}
+          </div>
         </section>
       </main>
       {showAuth && <Auth onDone={signIn} onClose={() => setShowAuth(false)} />}

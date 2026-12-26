@@ -1,23 +1,36 @@
 # Krikbuzz Live
 
+![tests](https://github.com/SN1912/krikbuzz-live/actions/workflows/test.yml/badge.svg)
+
 A real-time cricket match centre. A built-in simulator plays an endless T20 match (`demo`), and every ball reaches all connected fans over WebSocket.
 
 **Live demo:** https://krikbuzz-live-production-4dc858bd.up.railway.app
 
-## Bonus features
-- **Offline scorecard (PWA):** installable; the app and the last saved scorecard open without a network (Card tab).
-- **Wicket push notifications:** log in, then "Get wicket alerts" on the Live tab. At most one every 2 minutes.
-- **Voice "Ask the match":** the mic button on the Ask tab (browsers with speech recognition, such as Chrome). The answer is read aloud.
+| Desktop | Mobile |
+|---|---|
+| <img src="docs/desktop.png" alt="Desktop layout: scoreboard above the ball feed and fan zone" width="600"> | <img src="docs/mobile.png" alt="Mobile layout: scoreboard, tabs and innings summary" width="220"> |
+
+## Features
+- Live scoreboard and ball-by-ball feed, with gap-free replay after a reconnect
+- Over predictions with server-side locking and a live leaderboard
+- Fan chat with a rate limit and two-layer moderation
+- AI commentary, innings summaries and grounded "Ask the match"
+- Installable app with offline scorecard, wicket push notifications and voice questions
+- Optional Redis layer for running several instances
+
+**Stack:** React, Vite, Node.js, Express, `ws`, PostgreSQL, Redis (optional)
 
 ## Run locally
 Needs Node 20+ and PostgreSQL.
 
+    git clone https://github.com/SN1912/krikbuzz-live.git
+    cd krikbuzz-live
     npm install
-    # create a .env file with: DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, GEMINI_API_KEY or GROQ_API_KEY
+    cp .env.example .env    # then edit it
     npm run build
     npm start               # http://localhost:3000
 
-Tables are created automatically. AI keys are optional: without them commentary uses templates, moderation uses the word list and "Ask" uses rules.
+On Windows PowerShell, `cp` works the same way. Tables are created automatically.
 
 ## Test
 
@@ -25,6 +38,9 @@ Tables are created automatically. AI keys are optional: without them commentary 
     npm run loadtest -- https://your-app-url 50 30  # 50 clients, 30 seconds
 
 Set `TEST_DATABASE_URL` to use another test database. The tests empty that database.
+
+## Load test result
+Run against the live deployment on 26 Dec 2026: 50 clients, 0 missed balls, 0 sequence gaps. The spread between the first and last client receiving a ball was 35 ms and 483 ms in two runs before and after adding Redis support; one other run measured 981 ms.
 
 ## Architecture
 
@@ -40,9 +56,6 @@ Set `TEST_DATABASE_URL` to use another test database. The tests empty that datab
 | `server/app.js` | REST API, auth, roles |
 | `client/src` | React mobile-first UI |
 
-## Scaling out (Redis)
-Set `REDIS_URL` and start two or more instances against the same database. Balls, chat and leaderboard updates travel over Redis pub/sub, one instance holds a short lease and runs the simulator, and rate limits are shared. If the leader stops, another takes over. `test/cluster.test.js` runs two instances together.
-
 ## API
 | Route | Access |
 |---|---|
@@ -57,6 +70,9 @@ Set `REDIS_URL` and start two or more instances against the same database. Balls
 | `WS /ws?matchId=demo&since=<seq>` | open |
 
 Errors: 400 bad input, 401 not logged in, 403 not admin, 409 locked or duplicate prediction, 422 abusive message, 429 rate limit.
+
+## Scaling out (Redis)
+Set `REDIS_URL` and start two or more instances against the same database. Balls, chat and leaderboard updates travel over Redis pub/sub, one instance holds a short lease and runs the simulator, and rate limits are shared. If the leader stops, another takes over. `test/cluster.test.js` runs two instances together.
 
 ## Rules and choices
 - Overs are numbered 1-20 in the API. The feed shows the usual `0.1` ball notation.
@@ -78,3 +94,4 @@ Errors: 400 bad input, 401 not logged in, 403 not admin, 409 locked or duplicate
 - Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget; a few balls share one request, so a line can arrive a few seconds after the ball.
 
 Built with help from Claude (Anthropic).
+

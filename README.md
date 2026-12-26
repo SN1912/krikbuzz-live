@@ -1,0 +1,68 @@
+# Krikbuzz Live
+
+A real-time cricket match centre. A built-in simulator plays an endless T20 match (`demo`), and every ball reaches all connected fans over WebSocket.
+
+## Run locally
+Needs Node 20+ and PostgreSQL.
+
+    npm install
+    cp .env.example .env    # fill in DATABASE_URL
+    npm run build
+    npm start               # http://localhost:3000
+
+Tables are created automatically. AI keys are optional: without them commentary uses templates, moderation uses the word list and "Ask" uses rules.
+
+## Test
+
+    npm test                                        # unit + API/WebSocket tests (needs a krikbuzz_test database)
+    npm run loadtest -- https://your-app-url 50 30  # 50 clients, 30 seconds
+
+Set `TEST_DATABASE_URL` to use another test database. The tests empty that database.
+
+## Architecture
+
+    simulator -> engine (pure rules) -> Postgres (ball + state, one statement) -> WebSocket hub -> fans
+                                              \-> commentary, scoring, summaries (in the background)
+
+| File | Job |
+|---|---|
+| `server/engine.js` | Cricket rules and prediction scoring |
+| `server/match.js` | Ticks the simulator, saves and broadcasts |
+| `server/hub.js` | WebSocket fan-out and replay |
+| `server/ask.js` | Grounded question answering |
+| `server/app.js` | REST API, auth, roles |
+| `client/src` | React mobile-first UI |
+
+## API
+| Route | Access |
+|---|---|
+| `GET /api/health` | open |
+| `POST /api/auth/signup`, `/login` | open |
+| `GET /api/matches`, `/api/matches/:id/balls?since=` | open |
+| `GET /api/matches/:id/leaderboard`, `/chat`, `/summaries` | open |
+| `POST /api/matches/:id/predictions`, `/chat`, `/ask` | logged in |
+| `POST /api/matches/:id/simulate` `{count: 1-36}` | admin |
+| `WS /ws?matchId=demo&since=<seq>` | open |
+
+Errors: 400 bad input, 401 not logged in, 403 not admin, 409 locked or duplicate prediction, 422 abusive message, 429 rate limit.
+
+## Rules and choices
+- Overs are numbered 1-20 in the API. The feed shows the usual `0.1` ball notation.
+- Predictions are open only for the next over that has not started. Runs include extras. Exact bucket scores 10, a neighbouring bucket 3.
+- `seq` never resets, even when the match restarts or the server reboots.
+- The last 20,000 balls are kept (`BALL_RETENTION`), so `since` can replay about the last 11 hours.
+- Admins are created only from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; signup always creates a fan.
+
+## Walkthrough answers
+**How does a reconnecting fan get missed balls?** The client remembers the last `seq` and reconnects with `since`. The server first adds the socket to the room and holds live messages, then sends the stored balls after `since`, then releases held balls newer than the last one sent. So there is no gap and no duplicate.
+
+**How is the AI stopped from inventing stats?** For questions, the model only picks a category from a fixed list; the server calculates the numbers from stored balls and writes the sentence, or refuses. For commentary and summaries, a line containing a number that is not in the input is thrown away and a template is used.
+
+**What breaks first at 100,000 fans?** This runs as one instance, so WebSocket fan-out (CPU, memory and bandwidth) goes first, and chat makes it much worse because messages multiply with users. Next are reconnect storms replaying from the database. Fixes: several hub instances behind Redis pub/sub with a single simulator, a cache of recent balls in memory, chat batching and sampling, and a queue for AI work.
+
+## Known limits
+- Single instance (no Redis scale-out yet). Rate limits are held in memory.
+- The word list covers common English and Hindi abuse; other cases depend on the AI check, which is skipped if the provider is unavailable.
+- Free AI tiers have limits, so commentary is AI-written only while fans are connected and within a per-minute budget.
+
+Built with help from Claude (Anthropic).

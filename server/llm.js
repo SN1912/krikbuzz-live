@@ -15,7 +15,7 @@ export function createLlm(cfg, fetchImpl = fetch) {
           headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` },
           body: JSON.stringify({
             model: p.model, temperature: 0.4, max_tokens: maxTokens,
-            ...(p.model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
+            ...(/gpt-oss|gemini-3/.test(p.model) ? { reasoning_effort: 'low' } : {}),
             messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
           }),
           signal: AbortSignal.timeout(timeoutMs),

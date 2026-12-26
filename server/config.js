@@ -16,7 +16,7 @@ export function loadConfig(overrides = {}) {
     groqKey: process.env.GROQ_API_KEY || '',
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
     geminiKey: process.env.GEMINI_API_KEY || '',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     commentaryPerMinute: num(process.env.LLM_COMMENTARY_PER_MIN, 15),
     ...overrides,
   };

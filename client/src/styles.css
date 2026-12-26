@@ -1,0 +1,47 @@
+:root { --bg:#f3f5f2; --card:#fff; --ink:#14201a; --muted:#56655c; --line:#dbe2dc; --brand:#0b6b43; --on-brand:#fff; --hot:#b3261e; --gold:#8a5a00; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0e1411; --card:#17201b; --ink:#e8efe9; --muted:#9eaea4; --line:#2a362f; --brand:#46c78a; --on-brand:#06200f; --hot:#ff8a80; --gold:#f2c14e; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+header, main, .banner { max-width: 640px; margin: 0 auto; padding: 0 12px; }
+header { display: flex; justify-content: space-between; align-items: center; min-height: 56px; }
+h1 { font-size: 1.25rem; margin: 0; } h1 span { color: var(--brand); }
+h2 { font-size: 1.05rem; } h3 { font-size: .95rem; }
+button, input { font: inherit; border-radius: 10px; min-height: 44px; }
+button { border: 1px solid var(--brand); background: var(--brand); color: var(--on-brand); padding: 0 16px; cursor: pointer; font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+button.ghost { background: transparent; color: var(--brand); border-color: var(--line); }
+input { width: 100%; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 0 12px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.banner { color: var(--gold); font-weight: 600; }
+.board { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--brand); border-radius: 14px; padding: 12px 16px; min-height: 150px; }
+.board p { margin: 4px 0; }
+.teams, .meta, small, .hint, .empty { color: var(--muted); font-size: .9rem; }
+.score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.score strong { font-size: 2.6rem; font-variant-numeric: tabular-nums; }
+.team { font-weight: 700; width: 100%; } .result { font-weight: 700; color: var(--brand); }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 12px 0; position: sticky; top: 0; background: var(--bg); padding: 6px 0; }
+.tabs button { padding: 0; background: var(--card); color: var(--ink); border-color: var(--line); }
+.tabs button[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
+ol, ul { list-style: none; padding: 0; margin: 0; }
+.feed li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.feed p { margin: 0; }
+.chip { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: var(--card); font-weight: 700; font-size: .9rem; }
+.chip.four { border-color: var(--brand); color: var(--brand); }
+.chip.six { background: var(--brand); color: var(--on-brand); }
+.chip.w { background: var(--hot); border-color: var(--hot); color: var(--bg); }
+.summary, .qa { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px; margin-bottom: 10px; }
+.qa { padding: 10px 14px; } .qa p { margin: 6px 0 0; }
+.summary ul { list-style: disc; padding-left: 18px; margin-bottom: 10px; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.buckets button[aria-pressed="true"] { opacity: 1; outline: 3px solid var(--gold); }
+.rows li, td, th { border-bottom: 1px solid var(--line); padding: 10px 4px; }
+.rows li { display: flex; justify-content: space-between; }
+table { width: 100%; border-collapse: collapse; text-align: left; } tr.me { font-weight: 700; color: var(--brand); }
+.chat { height: 45vh; overflow-y: auto; } .chat li { padding: 6px 0; overflow-wrap: anywhere; }
+.send { display: flex; gap: 8px; margin: 10px 0; }
+.samples { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.error { color: var(--hot); }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); width: min(360px, 92vw); }
+dialog form { display: grid; gap: 10px; } dialog > button { width: 100%; margin-top: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -9999px; } .skip:focus { left: 8px; top: 8px; background: var(--card); padding: 8px; }

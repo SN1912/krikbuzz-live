@@ -13,7 +13,7 @@ A real-time cricket match centre. A built-in simulator plays an endless T20 matc
 Needs Node 20+ and PostgreSQL.
 
     npm install
-    cp .env.example .env    # fill in DATABASE_URL
+    # create a .env file with: DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, GEMINI_API_KEY or GROQ_API_KEY
     npm run build
     npm start               # http://localhost:3000
 

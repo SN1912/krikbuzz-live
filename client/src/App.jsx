@@ -5,6 +5,25 @@ import { Predict, Leaders, Chat, Ask, Auth } from './Panels.jsx';
 
 const TABS = ['Live', 'Predict', 'Leaders', 'Chat', 'Ask'];
 
+function ThemeButton() {
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'dark');
+  const next = theme === 'dark' ? 'light' : 'dark';
+  const toggle = () => {
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+    try { localStorage.setItem('theme', next); } catch { /* private mode */ }
+  };
+  return (
+    <button className="ghost theme" onClick={toggle} aria-label={`Switch to ${next} theme`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {theme === 'dark'
+          ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" /></>
+          : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
+      </svg>
+    </button>
+  );
+}
+
 function savedSession() {
   try { return JSON.parse(localStorage.getItem('session')); } catch { return null; }
 }
@@ -34,7 +53,8 @@ export default function App() {
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header>
-        <h1>Krikbuzz <span>Live</span></h1>
+        <h1><img src="/favicon.svg" alt="" />Krikbuzz <span>Live</span></h1>
+        <ThemeButton />
         {session
           ? <button className="ghost" onClick={() => signIn(null)}>Log out {session.user.name}</button>
           : <button className="ghost" onClick={() => setShowAuth(true)}>Log in</button>}
